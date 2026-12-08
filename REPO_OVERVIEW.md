@@ -9,9 +9,8 @@ At a high level, the flow is:
 1. Load a UTF-8 `.txt` source document.
 2. Normalize and split it into paragraphs and sentences.
 3. Detect whether the text is English and flag mixed-script or code-switch segments.
-4. Extract entity and terminology candidates from the English text.
-5. Chunk the document into translation-sized units with context preserved separately from the source text.
-6. Write a structured report containing chunk metadata and the entity/term registry.
+4. Chunk the document into translation-sized units with context preserved separately from the source text.
+5. Write a structured report containing chunk metadata.
 
 This is a preprocessing pipeline first; it is not yet a full end-to-end multilingual translation system.
 
@@ -20,11 +19,9 @@ This is a preprocessing pipeline first; it is not yet a full end-to-end multilin
 ## 2. Repository structure
 
 - `tester.py` — CLI entrypoint for running the pipeline on a source document.
-- `pipeline_output.txt` — generated output report from a run.
 - `legal-3.txt` — current English legal source sample.
 - `legal-3__hindi.txt` — older Hindi-based sample kept as reference/legacy input.
 - `translation_pipeline/` — core application code.
-- `tests/` — project tests covering preprocessing, entity extraction, and chunking logic.
 - `pyproject.toml` and `requirements.txt` — environment and dependency metadata.
 
 ---
@@ -33,7 +30,6 @@ This is a preprocessing pipeline first; it is not yet a full end-to-end multilin
 
 ### `tester.py`
 
-This is the user-facing runner.
 
 It accepts a required input file and an optional target language override:
 
@@ -48,9 +44,7 @@ The output report includes:
 
 - document ID
 - chunk count
-- entity/term registry count
 - chunk metadata such as section, paragraph, context, and source text
-- entity candidates and their mapped types
 
 ### `translation_pipeline/__init__.py`
 
@@ -59,7 +53,7 @@ This file exposes the public package API for the pipeline. It re-exports:
 - `preprocess_document`
 - `chunk_document`
 - `run_preprocessing_pipeline`
-- dataclasses such as `DocumentRecord`, `Entity`, `TranslationChunk`, and `PreprocessedDocument`
+- dataclasses such as `DocumentRecord`, `TranslationChunk`, and `PreprocessedDocument`
 
 This makes the package look like a stable import surface for the rest of the application.
 
@@ -74,7 +68,6 @@ Key records:
 - `Paragraph` — paragraph metadata and sentence list
 - `DocumentRecord` — eventual database row for document metadata
 - `LanguageDetection` — detected language and code-switch flags
-- `Entity` — extracted entity or term candidate
 - `PreprocessedDocument` — full document after normalization and extraction
 - `TranslationChunk` — chunk record carrying source text and surrounding context
 
@@ -91,7 +84,6 @@ It contains:
 - `ParagraphSplitter` — groups source text into paragraphs and section IDs
 - `SentenceSplitter` — splits on English sentence punctuation
 - `LanguageDetector` — verifies English source text and flags mixed-script/text issues
-- `EntityExtractor` — runs named-entity extraction over English sentences
 - terminology extraction helpers — collect important phrases/terms
 - candidate merging logic — collapse duplicate or alias variants
 
@@ -119,7 +111,6 @@ This module orchestrates the whole preprocess → chunking handoff.
 It exposes:
 
 - `TranslationChunkQueue` — async queue for ordered chunk delivery
-- `run_preprocessing_pipeline(...)` — runs preprocessing and chunking, then returns a queue carrying the document’s chunks and entity registry
 
 This is effectively the “main pipeline coordinator” for the project.
 
@@ -136,8 +127,6 @@ source .txt file
   -> ParagraphSplitter
   -> SentenceSplitter
   -> LanguageDetector
-  -> EntityExtractor + terminology extraction
-  -> merge entity candidates
   -> PreprocessedDocument
   -> chunk_document(...)
   -> TranslationChunkQueue
@@ -148,7 +137,6 @@ The main contract is:
 
 - `PreprocessedDocument` carries the cleaned, annotated document state
 - `TranslationChunk` carries translation units and their neighboring context
-- `Entity` captures the document-level registry of extracted terms
 
 ---
 
@@ -158,7 +146,6 @@ The repository was shifted from a Hindi-first assumption to an English-source pr
 
 - source validation now expects English content
 - sentence and paragraph logic are English-oriented
-- NER extraction is built around English entity labels
 - the chunker still targets Indic language codes such as `hin_Deva` via IndicTrans2 tokenizer metadata
 
 This means the system is structured as a legal document processing batch for English input, with a downstream Indic translation target in mind.
@@ -230,7 +217,6 @@ This is the main external dependency that can block end-to-end execution if acce
 
 This repository is best understood as:
 
-- a preprocessing and entity-discovery layer for English legal documents
 - a chunking engine that respects token budgets and context windows
 - a project scaffold for feeding extracted and segmented legal text into a translation system
 
@@ -243,8 +229,6 @@ It is not simply a translation script; it is a document preparation pipeline wit
 If the goal is to continue building this project, the most important next steps are:
 
 1. resolve model access for the IndicTrans2 tokenizer/checkpoint
-2. stabilize NER and terminology extraction quality on English legal text
-3. decide whether NER-only extraction is sufficient or whether an LLM should be used as a constrained validation layer
 4. feed the resulting chunks into an actual Indic translation step
 
 The architecture is already set up to support that path, but the external model checkpoint access remains the main blocker to full execution.

@@ -2,9 +2,9 @@ import asyncio
 import argparse
 from pathlib import Path
 
-from translation_pipeline import run_preprocessing_pipeline
+from translation_pipeline import SQLiteChunkStore, run_preprocessing_pipeline
 
-async def main(input_path: Path, target_language: str):
+async def main(input_path: Path, target_language: str, database_path: Path):
     queue = await run_preprocessing_pipeline(
         str(input_path),
         document_id="doc-001",
@@ -39,7 +39,6 @@ async def main(input_path: Path, target_language: str):
         f"Target Language: {target_language}",
         f"Chunk count: {len(chunks)}",
         f"Total sentence records: {total_sentences}",
-        f"Entity/term candidate count: {len(queue.entities)}",
         f"Page headers removed: {len(page_headers)}",
         "",
         "WARNINGS SUMMARY",
@@ -75,38 +74,18 @@ async def main(input_path: Path, target_language: str):
             ]
         )
 
-    report_lines.extend(
-        [
-            "",
-            "ENTITY AND TERM REGISTRY",
-            "========================",
-            "Types: person, place, organization, proper_noun, technical_term, case_number, citation, identifier, date, amount.",
-            "Gender is inferred from honorific prefixes when available.",
-        ]
-    )
-    for index, entity in enumerate(queue.entities, start=1):
-        report_lines.extend(
-            [
-                "",
-                f"Candidate {index}: {entity.sourceTerm}",
-                f"  Entity ID: {entity.entityId}",
-                f"  Type: {entity.termType}",
-                f"  Target name: {entity.targetName or '[not assigned]'}",
-                f"  Gender: {entity.gender or '[not provided]'}",
-                f"  Mentions: {entity.mentionCount}",
-                f"  First sentence ID: {entity.firstSentenceId or '[not recorded]'}",
-                f"  Source: {entity.source}",
-                f"  Confidence: {f'{entity.confidence:.2f}' if entity.confidence is not None else '[not provided]'}",
-            ]
-        )
+    store = SQLiteChunkStore(str(database_path))
+    store.initialize()
+    saved_count = store.save(queue.preprocessed, chunks)
 
     output_path = Path(__file__).with_name("pipeline_output.txt")
     output_path.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
-    print(f"Wrote {len(chunks)} chunks and {len(queue.entities)} entity candidates to {output_path}")
+    print(f"Wrote {len(chunks)} chunks to {output_path} and saved {saved_count} chunks to {database_path}")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Preprocess and chunk an English .txt document.")
     parser.add_argument("input_file", type=Path, help="Path to a UTF-8 English .txt document")
     parser.add_argument("--target-language", default="hin_Deva", help="IndicTrans2 target language code")
+    parser.add_argument("--database", type=Path, default=Path(__file__).with_name("translation_pipeline.db"), help="SQLite database path")
     args = parser.parse_args()
-    asyncio.run(main(args.input_file, args.target_language))
+    asyncio.run(main(args.input_file, args.target_language, args.database))

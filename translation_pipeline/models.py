@@ -91,22 +91,6 @@ class LanguageDetection:
 
 
 @dataclass
-class Entity:
-    """Entity/term candidate matching the eventual relational Entity row."""
-
-    entityId: str
-    documentId: str
-    sourceTerm: str
-    targetName: Optional[str]
-    termType: str
-    gender: Optional[str] = None
-    mentionCount: int = 1
-    firstSentenceId: Optional[str] = None
-    source: str = "unknown"
-    confidence: Optional[float] = None
-
-
-@dataclass
 class PreprocessedDocument:
     """Complete result of one-time document preprocessing."""
 
@@ -114,7 +98,6 @@ class PreprocessedDocument:
     normalized_text: str
     paragraphs: List[Paragraph]
     language: LanguageDetection
-    entities: List[Entity]
     char_count: int
     line_count: int
     page_headers: List[PageHeader] = field(default_factory=list)
